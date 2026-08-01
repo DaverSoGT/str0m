@@ -1326,6 +1326,19 @@ impl Rtc {
         self.session.poll_rtp_send_enqueue_observation()
     }
 
+    /// Set the bounded capacity for frame-level primary RTP enqueue observations.
+    ///
+    /// Calling this replaces and clears any existing observation queue and overflow count. Pass
+    /// `None` to disable observation without allocating. Applications should configure this before
+    /// writing media.
+    pub fn set_rtp_send_enqueue_observation_capacity(
+        &mut self,
+        capacity: Option<std::num::NonZeroUsize>,
+    ) {
+        self.session
+            .set_rtp_send_enqueue_observation_capacity(capacity);
+    }
+
     /// Return the cumulative number of RTP send-enqueue observations discarded by overflow.
     ///
     /// The count is zero when observation is disabled.

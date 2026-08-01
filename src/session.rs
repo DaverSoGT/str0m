@@ -1035,6 +1035,13 @@ impl Session {
         self.rtp_send_enqueue_observer.as_mut()?.poll()
     }
 
+    pub(crate) fn set_rtp_send_enqueue_observation_capacity(
+        &mut self,
+        capacity: Option<std::num::NonZeroUsize>,
+    ) {
+        self.rtp_send_enqueue_observer = capacity.map(RtpSendEnqueueObserver::new);
+    }
+
     pub(crate) fn rtp_send_enqueue_observation_overflow_count(&self) -> u64 {
         self.rtp_send_enqueue_observer
             .as_ref()
