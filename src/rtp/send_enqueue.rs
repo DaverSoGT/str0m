@@ -122,3 +122,17 @@ impl RtpSendEnqueueObserver {
         self.overflow_count
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::RtpSendEnqueueObserver;
+    use std::num::NonZeroUsize;
+
+    #[test]
+    fn extreme_requested_capacity_is_lazily_bounded() {
+        let observer = RtpSendEnqueueObserver::new(NonZeroUsize::MAX);
+
+        assert_eq!(observer.capacity.get(), 16_384);
+        assert_eq!(observer.observations.capacity(), 0);
+    }
+}
