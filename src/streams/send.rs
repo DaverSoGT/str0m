@@ -19,6 +19,7 @@ use crate::rtp_::{Bitrate, Descriptions, Extension, ExtensionMap, ExtensionValue
 use crate::rtp_::{MAX_BLANK_PADDING_PAYLOAD_SIZE, Sdes, SdesType};
 use crate::rtp_::{MediaTime, Mid, NackEntry, ReportList, Rtcp, RtpHeader};
 use crate::rtp_::{Pt, Rid, RtcpFb, SenderInfo, SenderReport, Ssrc};
+use crate::rtp_::{RtpSendEnqueueObservation, RtpSendEnqueueObserver};
 use crate::rtp_::{SRTP_BLOCK_SIZE, SeqNo};
 use crate::session::PacketReceipt;
 use crate::stats::StatsSnapshot;
@@ -290,6 +291,68 @@ impl StreamTx {
         csrc_count: usize,
         csrc: [u32; 15],
     ) -> Result<(), PacketError> {
+        self.write_rtp_inner(
+            pt,
+            seq_no,
+            time,
+            MediaTime::from_secs(time as u64),
+            wallclock,
+            marker,
+            ext_vals,
+            nackable,
+            payload,
+            csrc_count,
+            csrc,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn write_frame_rtp(
+        &mut self,
+        pt: Pt,
+        seq_no: SeqNo,
+        media_time: MediaTime,
+        wallclock: Instant,
+        marker: bool,
+        ext_vals: ExtensionValues,
+        nackable: bool,
+        payload: Vec<u8>,
+        enqueued_at: Instant,
+        observer: Option<&mut RtpSendEnqueueObserver>,
+    ) -> Result<(), PacketError> {
+        self.write_rtp_inner(
+            pt,
+            seq_no,
+            media_time.numer() as u32,
+            media_time,
+            wallclock,
+            marker,
+            ext_vals,
+            nackable,
+            payload,
+            0,
+            [0; 15],
+            observer.map(|observer| (observer, enqueued_at)),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write_rtp_inner(
+        &mut self,
+        pt: Pt,
+        seq_no: SeqNo,
+        time: u32,
+        media_time: MediaTime,
+        wallclock: Instant,
+        marker: bool,
+        ext_vals: ExtensionValues,
+        nackable: bool,
+        payload: Vec<u8>,
+        csrc_count: usize,
+        csrc: [u32; 15],
+        observer: Option<(&mut RtpSendEnqueueObserver, Instant)>,
+    ) -> Result<(), PacketError> {
         assert!(csrc_count <= 15, "CSRC count must be <= 15");
         let first_call = self.rtp_and_wallclock.is_none();
 
@@ -302,8 +365,6 @@ impl StreamTx {
             );
         }
 
-        // This 1 in clock frequency will be fixed in poll_output.
-        let media_time = MediaTime::from_secs(time as u64);
         self.rtp_and_wallclock = Some((time, wallclock));
 
         let header = RtpHeader {
@@ -338,6 +399,17 @@ impl StreamTx {
         };
 
         self.send_queue.push(packet);
+        if let Some((observer, enqueued_at)) = observer {
+            observer.observe(RtpSendEnqueueObservation::primary(
+                pt,
+                self.ssrc,
+                media_time,
+                time,
+                seq_no,
+                marker,
+                enqueued_at,
+            ));
+        }
 
         Ok(())
     }

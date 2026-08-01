@@ -1,8 +1,11 @@
+use std::time::Instant;
+
 use crate::format::CodecSpec;
 use crate::format::Vp9PacketizerMode;
 use crate::media::ToPayload;
 use crate::rtp::vla::VideoLayersAllocation;
 use crate::rtp_::Frequency;
+use crate::rtp_::RtpSendEnqueueObserver;
 use crate::streams::StreamTx;
 
 use super::PacketError;
@@ -37,6 +40,8 @@ impl Payloader {
         mtu: usize,
         is_audio: bool,
         stream: &mut StreamTx,
+        now: Instant,
+        rtp_send_enqueue_observer: &mut Option<RtpSendEnqueueObserver>,
     ) -> Result<(), PacketError> {
         let ToPayload {
             pt,
@@ -77,15 +82,17 @@ impl Payloader {
                 pkt_ext_vals.video_timing = None;
             }
 
-            stream.write_rtp(
+            stream.write_frame_rtp(
                 pt,
                 seq_no,
-                rtp_time.rebase(self.clock_rate).numer() as u32,
+                rtp_time.rebase(self.clock_rate),
                 wallclock,
                 marker,
                 pkt_ext_vals,
                 nackable,
                 data,
+                now,
+                rtp_send_enqueue_observer.as_mut(),
             )?;
         }
 

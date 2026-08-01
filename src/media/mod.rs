@@ -10,6 +10,7 @@ use crate::io::DATAGRAM_MTU;
 use crate::packet::{CodecDepacketizer, DepacketizingBuffer, Payloader, RtpMeta};
 use crate::rtp_::ExtensionMap;
 use crate::rtp_::MidRid;
+use crate::rtp_::RtpSendEnqueueObserver;
 use crate::rtp_::SRTP_BLOCK_SIZE;
 use crate::rtp_::SRTP_OVERHEAD;
 use str0m_proto::Id;
@@ -464,6 +465,8 @@ impl Media {
         streams: &mut Streams,
         params: &[PayloadParams],
         vp9_mode: Vp9PacketizerMode,
+        now: Instant,
+        rtp_send_enqueue_observer: &mut Option<RtpSendEnqueueObserver>,
     ) -> Result<(), RtcError> {
         let Some(to_payload) = self.to_payload.pop_front() else {
             return Ok(());
@@ -490,7 +493,14 @@ impl Media {
         const MTU: usize = RTP_SIZE - RTP_SIZE % SRTP_BLOCK_SIZE;
 
         payloader
-            .push_sample(to_payload, MTU, is_audio, stream)
+            .push_sample(
+                to_payload,
+                MTU,
+                is_audio,
+                stream,
+                now,
+                rtp_send_enqueue_observer,
+            )
             .map_err(|e| RtcError::Packet(self.mid, pt, e))?;
 
         Ok(())

@@ -30,6 +30,9 @@ fn connected_h264_pair(capacity: Option<usize>) -> (TestRtc, TestRtc, Mid, Pt) {
     while !sender.is_connected() || !receiver.is_connected() {
         progress(&mut sender, &mut receiver).expect("peers must connect");
     }
+    let now = sender.last.max(receiver.last);
+    sender.last = now;
+    receiver.last = now;
 
     let pt = sender.params_h264().pt();
     (sender, receiver, mid, pt)
@@ -90,14 +93,7 @@ fn send_enqueue_observer_reports_exact_payload_free_primary_metadata() {
     let mut payload = small_idr();
     payload.extend_from_slice(b"PRIVATE_PAYLOAD_3177");
 
-    write_h264_frame(
-        &mut sender,
-        &mut receiver,
-        mid,
-        pt,
-        full_time,
-        payload,
-    );
+    write_h264_frame(&mut sender, &mut receiver, mid, pt, full_time, payload);
     let observation = sender
         .poll_rtp_send_enqueue_observation()
         .expect("primary enqueue observation");
@@ -119,14 +115,7 @@ fn fragmented_frame_observations_share_timestamp_and_mark_only_the_tail() {
     let mut payload = small_idr();
     payload.resize(4_000, 0x55);
 
-    write_h264_frame(
-        &mut sender,
-        &mut receiver,
-        mid,
-        pt,
-        full_time,
-        payload,
-    );
+    write_h264_frame(&mut sender, &mut receiver, mid, pt, full_time, payload);
     let observations = drain_observations(&mut sender);
 
     assert!(observations.len() > 1);
@@ -135,10 +124,7 @@ fn fragmented_frame_observations_share_timestamp_and_mark_only_the_tail() {
             .iter()
             .all(|item| item.media_time() == full_time && item.rtp_timestamp() == 123)
     );
-    assert_eq!(
-        observations.iter().filter(|item| item.marker()).count(),
-        1
-    );
+    assert_eq!(observations.iter().filter(|item| item.marker()).count(), 1);
     assert!(observations.last().is_some_and(|item| item.marker()));
 }
 
@@ -184,7 +170,10 @@ fn full_media_time_distinguishes_identical_wire_timestamp_generations() {
     let observations = drain_observations(&mut sender);
 
     assert_eq!(observations.len(), 2);
-    assert_eq!(observations[0].rtp_timestamp(), observations[1].rtp_timestamp());
+    assert_eq!(
+        observations[0].rtp_timestamp(),
+        observations[1].rtp_timestamp()
+    );
     assert_ne!(observations[0].media_time(), observations[1].media_time());
     assert!(observations[0].sequence_number() < observations[1].sequence_number());
 }

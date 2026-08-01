@@ -1,3 +1,4 @@
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -44,6 +45,7 @@ pub struct RtcConfig {
     pub(crate) send_buffer_video: usize,
     pub(crate) rtp_mode: bool,
     pub(crate) enable_raw_packets: bool,
+    pub(crate) rtp_send_enqueue_observation_capacity: Option<NonZeroUsize>,
     pub(crate) dtls_version: DtlsVersion,
     pub(crate) vp9_packetizer_mode: Vp9PacketizerMode,
     pub(crate) snap_enabled: bool,
@@ -545,6 +547,15 @@ impl RtcConfig {
         self
     }
 
+    /// Enable bounded, payload-free observations of frame-level primary RTP packet enqueue.
+    ///
+    /// Observations are disabled by default. When the configured capacity is exhausted, the
+    /// oldest observation is discarded and the cumulative overflow counter is incremented.
+    pub fn set_rtp_send_enqueue_observation_capacity(mut self, capacity: NonZeroUsize) -> Self {
+        self.rtp_send_enqueue_observation_capacity = Some(capacity);
+        self
+    }
+
     /// Enable SNAP (SCTP Negotiation Acceleration Protocol).
     ///
     /// When enabled, the `a=sctp-init` attribute is included in outgoing SDP
@@ -641,6 +652,7 @@ impl Default for RtcConfig {
             send_buffer_video: 1000,
             rtp_mode: false,
             enable_raw_packets: false,
+            rtp_send_enqueue_observation_capacity: None,
             dtls_version: DtlsVersion::Dtls12,
             vp9_packetizer_mode: Vp9PacketizerMode::default(),
             snap_enabled: false,

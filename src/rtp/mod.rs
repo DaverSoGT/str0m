@@ -13,6 +13,10 @@ mod mtime;
 pub use mtime::Frequency;
 pub use mtime::MediaTime;
 
+mod send_enqueue;
+pub(crate) use send_enqueue::RtpSendEnqueueObserver;
+pub use send_enqueue::{RtpSendEnqueueKind, RtpSendEnqueueObservation};
+
 mod header;
 pub use header::RtpHeader;
 pub(crate) use header::{extend_u7, extend_u8, extend_u15, extend_u16, extend_u32};

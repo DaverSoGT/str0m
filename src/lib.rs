@@ -717,7 +717,9 @@ pub mod rtp {
     pub use crate::rtp_::{AbsCaptureTime, ExtensionValues, UserExtensionValues};
     pub use crate::rtp_::{Extension, ExtensionMap, ExtensionSerializer};
 
-    pub use crate::rtp_::{RtpHeader, SeqNo, Ssrc, VideoOrientation};
+    pub use crate::rtp_::{
+        RtpHeader, RtpSendEnqueueKind, RtpSendEnqueueObservation, SeqNo, Ssrc, VideoOrientation,
+    };
     pub use crate::streams::{RtpPacket, StreamPaused, StreamRx, StreamTx};
 
     /// Debug output of the unencrypted RTP and RTCP packets.
@@ -1314,6 +1316,21 @@ impl Rtc {
     /// This is a low level API. For "normal" use via SDP, see [`Rtc::sdp_api()`].
     pub fn direct_api(&mut self) -> DirectApi {
         DirectApi::new(self)
+    }
+
+    /// Poll the oldest payload-free frame-level primary RTP enqueue observation.
+    ///
+    /// This returns `None` when observation is disabled or its bounded queue is empty.
+    /// Retransmissions, padding, and direct RTP writes do not produce observations.
+    pub fn poll_rtp_send_enqueue_observation(&mut self) -> Option<rtp::RtpSendEnqueueObservation> {
+        self.session.poll_rtp_send_enqueue_observation()
+    }
+
+    /// Return the cumulative number of RTP send-enqueue observations discarded by overflow.
+    ///
+    /// The count is zero when observation is disabled.
+    pub fn rtp_send_enqueue_observation_overflow_count(&self) -> u64 {
+        self.session.rtp_send_enqueue_observation_overflow_count()
     }
 
     /// Send outgoing media data (frames) or request keyframes.

@@ -16,10 +16,11 @@ use crate::media::{KeyframeRequestKind, MID_PROBE};
 use crate::media::{MediaAdded, MediaChanged};
 use crate::pacer::PacerControl;
 use crate::pacer::{Pacer, PacerImpl};
-use crate::rtp::{Extension, RawPacket};
+use crate::rtp::{Extension, RawPacket, RtpSendEnqueueObservation};
 use crate::rtp_::Direction;
 use crate::rtp_::MidRid;
 use crate::rtp_::Pt;
+use crate::rtp_::RtpSendEnqueueObserver;
 use crate::rtp_::SRTCP_OVERHEAD;
 use crate::rtp_::SeqNo;
 use crate::rtp_::{Bitrate, ExtensionMap, Mid, Rtcp, RtcpFb};
@@ -108,6 +109,7 @@ pub(crate) struct Session {
     feedback_rx: VecDeque<Rtcp>,
 
     raw_packets: Option<VecDeque<Box<RawPacket>>>,
+    rtp_send_enqueue_observer: Option<RtpSendEnqueueObserver>,
 
     #[cfg(feature = "_internal_test_exports")]
     pending_probe: Option<crate::bwe_::ProbeClusterConfig>,
@@ -173,6 +175,9 @@ impl Session {
             } else {
                 None
             },
+            rtp_send_enqueue_observer: config
+                .rtp_send_enqueue_observation_capacity
+                .map(RtpSendEnqueueObserver::new),
             #[cfg(feature = "_internal_test_exports")]
             pending_probe: None,
         }
@@ -218,7 +223,7 @@ impl Session {
 
     pub fn handle_timeout(&mut self, now: Instant) -> Result<(), RtcError> {
         // Payload any waiting frames
-        self.do_payload()?;
+        self.do_payload(now)?;
 
         let sender_ssrc = self.streams.first_ssrc_local();
 
@@ -1010,16 +1015,30 @@ impl Session {
         self.medias.iter_mut().find(|m| m.mid() == mid)
     }
 
-    fn do_payload(&mut self) -> Result<(), RtcError> {
+    fn do_payload(&mut self, now: Instant) -> Result<(), RtcError> {
         for m in &mut self.medias {
             m.do_payload(
                 &mut self.streams,
                 &self.codec_config,
                 self.vp9_packetizer_mode,
+                now,
+                &mut self.rtp_send_enqueue_observer,
             )?;
         }
 
         Ok(())
+    }
+
+    pub(crate) fn poll_rtp_send_enqueue_observation(
+        &mut self,
+    ) -> Option<RtpSendEnqueueObservation> {
+        self.rtp_send_enqueue_observer.as_mut()?.poll()
+    }
+
+    pub(crate) fn rtp_send_enqueue_observation_overflow_count(&self) -> u64 {
+        self.rtp_send_enqueue_observer
+            .as_ref()
+            .map_or(0, RtpSendEnqueueObserver::overflow_count)
     }
 
     pub fn set_direction(&mut self, mid: Mid, direction: Direction) -> bool {
