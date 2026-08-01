@@ -1330,7 +1330,8 @@ impl Rtc {
     ///
     /// Calling this replaces and clears any existing observation queue and overflow count. Pass
     /// `None` to disable observation without allocating. Applications should configure this before
-    /// writing media.
+    /// writing media. Requested capacities above 16,384 are clamped to that limit, and storage
+    /// grows lazily as observations arrive.
     pub fn set_rtp_send_enqueue_observation_capacity(
         &mut self,
         capacity: Option<std::num::NonZeroUsize>,

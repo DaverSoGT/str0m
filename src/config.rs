@@ -550,7 +550,9 @@ impl RtcConfig {
     /// Enable bounded, payload-free observations of frame-level primary RTP packet enqueue.
     ///
     /// Observations are disabled by default. When the configured capacity is exhausted, the
-    /// oldest observation is discarded and the cumulative overflow counter is incremented.
+    /// oldest observation is discarded and the cumulative overflow counter is incremented. The
+    /// effective capacity is limited to 16,384 observations and storage grows lazily as events are
+    /// observed.
     pub fn set_rtp_send_enqueue_observation_capacity(mut self, capacity: NonZeroUsize) -> Self {
         self.rtp_send_enqueue_observation_capacity = Some(capacity);
         self

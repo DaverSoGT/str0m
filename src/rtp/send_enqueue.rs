@@ -4,6 +4,8 @@ use std::time::Instant;
 
 use super::{MediaTime, Pt, SeqNo, Ssrc};
 
+const MAX_OBSERVATION_CAPACITY: usize = 16_384;
+
 /// The source of an RTP send-enqueue observation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -99,9 +101,11 @@ pub(crate) struct RtpSendEnqueueObserver {
 
 impl RtpSendEnqueueObserver {
     pub(crate) fn new(capacity: NonZeroUsize) -> Self {
+        let capacity = NonZeroUsize::new(capacity.get().min(MAX_OBSERVATION_CAPACITY))
+            .unwrap_or(NonZeroUsize::MIN);
         Self {
             capacity,
-            observations: VecDeque::with_capacity(capacity.get()),
+            observations: VecDeque::new(),
             overflow_count: 0,
         }
     }
